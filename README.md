@@ -443,24 +443,67 @@ Programming:
 
 # Programming the SPI Flash
 
-An introduction how to use a Raspberry to program the SPI flash is here:
-https://www.rototron.info/recover-bricked-bios-using-flashrom-on-a-raspberry-pi/
-The connection is quite simple: SPI_FLASH_programming_with_Raspberry.jpg
-
-Make sure that SPI is enabled in the settings of the Raspberry.
 Install the flashrom tool: `sudo apt-get install flashrom`
 The docu of flashrom is here: https://www.flashrom.org/Flashrom
-
-Check whether the device is detected: `flashrom -p linux_spi:dev=/dev/spidev0.0,spispeed=2000 -V`
 
 Binary is available here: https://github.com/uhi22/Ioniq28Investigations/blob/main/CCM_ChargeControlModule_PLC_CCS/CCM_FlashDump_SpiFlash_2MB_Ioniq_00_33_79.bin
 
 For viewing the binary, a hex editor can be used, e.g. http://www.funduc.com/fshexedit.htm
 
+## Option 1: Using a Raspberry Pi
+
+An introduction how to use a Raspberry to program the SPI flash is here:
+https://www.rototron.info/recover-bricked-bios-using-flashrom-on-a-raspberry-pi/
+The connection is quite simple: SPI_FLASH_programming_with_Raspberry.jpg
+
+Make sure that SPI is enabled in the settings of the Raspberry.
+
+Check whether the device is detected: `flashrom -p linux_spi:dev=/dev/spidev0.0,spispeed=2000 -V`
+
 To flash the binary file to the SPI flash: `flashrom -p linux_spi:dev=/dev/spidev0.0,spispeed=2000 -w myfile.bin` In the case that to tool complains that multiple flash chip definitions match the detected chip, choose the correct one with the option `-c "MX25L...something...`
 
 ![image](doc/2023-07-28_foto_flash_progr_with_raspberry.jpg)
 ![image](doc/SPI_FLASH_programming_with_Raspberry.jpg)
+
+## Option 2: Using a CH341A USB Programmer and SOIC-8 Clip
+
+As an alternative to using a Raspberry Pi, you can program the 8-pin SPI flash `U1` (`25Q16` / `W25Q16` / `MX25L1605`) directly in-circuit from a Linux PC using a **CH341A USB SPI programmer** (`ch341a_spi`) and an **SOIC-8 (SOP8) test clip**, without wiring to individual test points.
+
+![image](doc/ch341a_spi_and_clip.jpg)
+
+### Hardware Connection
+
+- Plug the clip's 8-pin adapter board into the **`25XX` (SPI)** half of the CH341A's 16-pin ZIF socket (the 8 pins closest to the locking lever, following the `25XX` silkscreen diagram on the programmer PCB) with **Pin 1** (the **red wire** on the ribbon cable) aligned with Pin 1 on the socket.
+- Ensure the foccci board is **unpowered** (no 12V supply connected).
+- Attach the SOIC-8 clip directly onto **`U1`**, aligning the **red wire (Pin 1, `CS`)** with the Pin 1 dot/bevel on `U1`.
+- **Hold QCA7005 in reset:** Because the CH341A powers `U1` (`VCC`, Pin 8), it also energizes the `3V3_D` rail shared with the QCA7005 (`U7`). Bridge **`RESET` to `GND`** on header `J1` (or test points `RES` and `GND`) so the QCA7005 stays in reset and does not contend on the SPI bus while flashing.
+- **3.3V logic note:** Verify that your CH341A programmer operates at **3.3V** logic levels (both `U1` and the QCA7005 are 3.3V devices; some older black-PCB CH341A dongles output 5V on SPI signal lines unless modified or set to 3.3V).
+
+### Flashing with `flashrom`
+
+Check whether the programmer and SPI flash chip are detected:
+
+```bash
+sudo flashrom -p ch341a_spi -V
+```
+
+Flash the binary file to the SPI flash (automatically erases, writes, and verifies):
+
+```bash
+sudo flashrom -p ch341a_spi -w myfile.bin
+```
+
+(Optional) Read back / back up the current flash contents:
+
+```bash
+sudo flashrom -p ch341a_spi -r backup.bin
+```
+
+If `flashrom` reports that multiple flash chip definitions match the detected chip, specify the exact chip model with `-c`, e.g.:
+
+```bash
+sudo flashrom -p ch341a_spi -c "W25Q16.V" -w myfile.bin
+```
 
 # Create Fabrication Output for JLCPCB
 
